@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Waitlist desk</title><link rel="stylesheet" href="style.css">
+</head><body>
+<header class="bar"><div class="inner">
+  <div><h1 id="title">Waitlist desk</h1><p class="tz"><span class="live"></span><span id="sub">Connecting…</span></p></div>
+  <div class="stats" id="stats"></div>
+</div></header>
+
+<div class="wrap">
+  <div class="alert" id="alert" role="alert"></div>
+  <div class="cols">
+    <section><h2>Slots<small id="slotcount"></small></h2><div id="slots"></div></section>
+    <aside>
+      <div class="box"><h2>Open a slot</h2>
+        <label for="stylist">Stylist</label><select id="stylist"></select>
+        <label for="start">Starts at <span class="m" id="tz"></span></label><input type="datetime-local" id="start">
+        <label for="minutes">Minutes free</label><input type="number" id="minutes" value="60" min="15" step="5">
+        <button class="wide" id="open">Open slot</button></div>
+      <div class="box"><h2>Late offers</h2><p class="hint">Offers last 10 minutes. After that, pass the slot to the next guest in line.</p>
+        <button class="quiet wide" id="advance">Move late offers on</button></div>
+      <div class="box"><h2>Guest link</h2><p class="hint" id="link"></p><button class="quiet wide" id="copy">Copy link</button></div>
+      <div class="box"><h2>How the line works</h2><p class="hint" id="ranking"></p></div>
+    </aside>
+  </div>
+  <section class="waiting"><h2>Waiting list<small id="waitcount"></small></h2><div id="waiting"></div></section>
+</div>
+
+<script src="common.js"></script>
+<script src="script.js"></script>
+</body>
+</html>

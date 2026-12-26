@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Waitlist</title><link rel="stylesheet" href="style.css">
+</head><body class="guest">
+<section class="hero">
+  <div><p class="brand" id="brand">&nbsp;</p>
+    <h1 style="margin-top:1.4rem">Your chair is <em>waiting.</em></h1>
+    <p class="lede">Can't get the time you want? Join the list and we'll hold the next opening for you.</p></div>
+  <ul class="promises">
+    <li>An opening is held for you for 10 minutes</li>
+    <li>First to join is first to be asked</li>
+    <li>Leave the list whenever you like</li>
+  </ul>
+</section>
+<main class="stage" id="app" aria-live="polite"><p class="hint">Loading…</p></main>
+
+<script src="common.js"></script>
+<script>
+const token = new URLSearchParams(location.search).get('t');
+const showError = e => { $('#app').innerHTML = `<h2>Something went wrong</h2><p class="problem">${esc(e.message)}</p>`; };
+
+async function joinForm() {
+  const c = await call('/api/catalog');
+  $('#brand').textContent = c.salon;
+  $('#app').innerHTML = `
+    <h2>Join the waitlist</h2><p class="hint">Takes about a minute.</p>
+    <div class="step"><h3><span class="n">1</span>Say it your way</h3>
+      <p class="hint">Optional. Write what you're after and we'll fill in step 2 for you.</p>
+      <textarea id="words" rows="3" placeholder="Colour with Asha, any time after 3pm tomorrow"></textarea>
+      <div class="row"><button class="quiet" id="fill" type="button">Fill the form for me</button></div><div id="fillnotes"></div></div>
+    <div class="step"><h3><span class="n">2</span>Check the details</h3>
+      <label for="name">Your name</label><input type="text" id="name" autocomplete="name">
+      <label for="contact">Phone or email</label><input type="text" id="contact" autocomplete="email">
+      <label for="service">Service</label>
+      <select id="service"><option value="">Choose a service</option>${c.services.map(s => `<option value="${s.id}">${esc(s.name)} (${s.minutes} min)</option>`).join('')}</select>
+      <label for="stylist">Stylist</label>
+      <select id="stylist"><option value="">Any stylist</option>${c.stylists.map(s => `<option value="${s.id}">${esc(s.name)}</option>`).join('')}</select>
+      <label for="earliest">Earliest you can arrive</label><input type="datetime-local" id="earliest">
+      <p class="hint">Salon time (${esc(c.tz)})</p></div>
+    <div class="step"><h3><span class="n">3</span>Your permission</h3>
+      <label class="check"><input type="checkbox" id="optin"><span>Yes, contact me when a matching opening appears. I can leave the list any time from my personal link.</span></label></div>
+    <button class="wide" id="join" type="button">Join the waitlist</button><p class="problem" id="problem"></p>`;
+
+  $('#fill').onclick = async () => {
+    try {
+      const r = await call('/api/read-text', { text: $('#words').value }), s = r.suggested;
+      if ('service_id' in s) $('#service').value = s.service_id ?? '';
+      if ('stylist_id' in s) $('#stylist').value = s.stylist_id ?? '';
+      if (s.earliest_local) $('#earliest').value = s.earliest_local;
+      $('#fillnotes').innerHTML = `<p class="note">Please look over step 2. Nothing is saved until you join.</p>` +
+        r.notes.map(n => `<p class="note">${esc(n)}</p>`).join('');
+    } catch (e) { $('#fillnotes').innerHTML = `<p class="problem">${esc(e.message)}</p>`; }
+  };
+  $('#join').onclick = async () => {
+    try {
+      const r = await call('/api/join', {
+        name: $('#name').value, contact: $('#contact').value,
+        service_id: +$('#service').value || null, stylist_id: +$('#stylist').value || null,
+        earliest_local: $('#earliest').value, opt_in: $('#optin').checked, note: $('#words').value });
+      location.href = `${API}/?t=${r.token}`;
+    } catch (e) { $('#problem').textContent = e.message; }
+  };
+}
+
+async function myStatus() {
+  const [g, c] = await Promise.all([call('/api/guest/' + token), call('/api/catalog')]);
+  $('#brand').textContent = c.salon;
+  const h = g.hold, t = (iso, o) => when(iso, g.tz, o);
+  const slotText = h && `${esc(h.stylist)}, ${esc(t(h.start, { weekday: 'long', day: 'numeric', month: 'long', hour: 'numeric', minute: '2-digit' }))}`;
+  let banner;
+  if (g.status === 'removed') banner = `<div class="banner plain">You're off the list and won't be contacted again.</div>`;
+  else if (g.status === 'booked') banner = `<div class="banner good"><b>You're booked.</b> Your ${esc(g.service.toLowerCase())} is in our calendar. See you soon.</div>`;
+  else if (h && h.status === 'held') banner = `<div class="banner offer"><b>An opening is held for you</b><br>${esc(g.service)} with ${slotText}.<br>
+      Accept by <b>${esc(t(h.expires, { hour: 'numeric', minute: '2-digit' }))}</b> or it goes to the next person.
+      <div class="row"><button id="accept">Accept this opening</button><button class="quiet" id="decline">Not this one</button></div></div>`;
+  else if (h) banner = `<div class="banner good"><b>Accepted.</b> ${slotText}. Reception will confirm it in the calendar shortly.</div>`;
+  else banner = `<div class="banner plain"><b>You're on the list</b> for ${esc(g.service.toLowerCase())}, from ${esc(t(g.earliest, { weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }))}.
+      <p class="hint">Keep this page's link. It's how you answer if an opening comes up.</p></div>`;
+
+  $('#app').innerHTML = `<h2>Hello, ${esc(g.name)}</h2>${banner}
+    ${g.status === 'removed' ? '' : '<div class="row"><button class="quiet" id="optout">Leave the waitlist</button></div>'}<p class="problem" id="problem"></p>`;
+  for (const [id, action] of [['accept', 'accept'], ['decline', 'decline'], ['optout', 'optout']]) {
+    const btn = $('#' + id);
+    if (btn) btn.onclick = async () => {
+      try { await call(`/api/guest/${token}/${action}`, {}); myStatus(); }
+      catch (e) { $('#problem').textContent = e.message; }
+    };
+  }
+}
+
+(token ? myStatus : joinForm)().catch(showError);
+if (token) setInterval(() => { if (document.activeElement === document.body) myStatus().catch(() => {}); }, 20000);
+</script></body></html>
